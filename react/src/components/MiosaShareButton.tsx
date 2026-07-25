@@ -10,6 +10,8 @@ export interface MiosaShareButtonProps extends MiosaBaseProps {
   onShare?: (url: string) => void;
   /** How long the share link stays valid in seconds. Default: 3600 */
   expiresIn?: number;
+  /** Preview resource to share. When omitted, creates a sandbox preview token. */
+  previewId?: string;
 }
 
 type ButtonState =
@@ -25,6 +27,7 @@ export function MiosaShareButton({
   onShare,
   onError,
   expiresIn = 3600,
+  previewId,
   className,
 }: MiosaShareButtonProps): React.ReactElement {
   const [state, setState] = useState<ButtonState>({ status: "idle" });
@@ -36,21 +39,11 @@ export function MiosaShareButton({
     try {
       const client = getClient(apiKey);
       const sandbox = await client.sandboxes.get(sandboxId);
-      const raw = sandbox as unknown as Record<string, unknown>;
-      const shareResource = raw["share"] as
-        | { create: (opts: Record<string, unknown>) => Promise<unknown> }
-        | undefined;
-
-      let url: string;
-      if (shareResource?.create) {
-        const result = (await shareResource.create({
-          expires_in: expiresIn,
-        })) as Record<string, unknown>;
-        url = String(result["url"] ?? result["share_url"] ?? "");
-      } else {
-        // Fallback: construct preview URL directly
-        url = `https://preview.miosa.ai/${encodeURIComponent(sandboxId)}`;
-      }
+      const result = previewId
+        ? await sandbox.previews.share(previewId, { ttl_seconds: expiresIn })
+        : await sandbox.previewToken(expiresIn, "read");
+      const url = String(result["url"] ?? result["share_url"] ?? "");
+      if (!url) throw new Error("Share response did not include a URL");
 
       await navigator.clipboard.writeText(url);
       setState({ status: "copied", url });
@@ -64,7 +57,7 @@ export function MiosaShareButton({
       onError?.(error);
       setTimeout(() => setState({ status: "idle" }), 3000);
     }
-  }, [sandboxId, apiKey, expiresIn, onShare, onError, state.status]);
+  }, [sandboxId, apiKey, expiresIn, previewId, onShare, onError, state.status]);
 
   const label =
     state.status === "loading"

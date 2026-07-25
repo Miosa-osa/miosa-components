@@ -5,6 +5,8 @@ import { onMounted, onUnmounted, ref, watch } from "vue";
 const props = withDefaults(
   defineProps<{
     sandboxId: string;
+    /** Exact server-provided preview URL. Prefer this for white-label tenants. */
+    previewUrl?: string;
     previewToken?: string;
     apiKey?: string;
     theme?: "light" | "dark";
@@ -25,15 +27,18 @@ async function resolveUrl() {
   loading.value = true;
   internalError.value = null;
   try {
-    if (props.previewToken) {
-      iframeUrl.value = `https://preview.miosa.app/${props.sandboxId}?token=${props.previewToken}`;
+    if (props.previewUrl) {
+      iframeUrl.value = props.previewToken
+        ? appendQuery(props.previewUrl, "mt", props.previewToken)
+        : props.previewUrl;
+    } else if (props.previewToken) {
+      throw new Error("previewUrl is required when previewToken is provided without apiKey");
     } else if (props.apiKey) {
       const client = new Miosa({ apiKey: props.apiKey });
       const sandbox = await client.sandboxes.get(props.sandboxId);
-      const result = await (sandbox as any).previewToken(3600);
-      iframeUrl.value = result.url;
+      iframeUrl.value = (await sandbox.exposeInfo()).url;
     } else {
-      throw new Error("Either previewToken or apiKey is required");
+      throw new Error("apiKey or previewUrl is required to resolve a sandbox preview");
     }
   } catch (e) {
     const err = e instanceof Error ? e : new Error(String(e));
@@ -42,6 +47,12 @@ async function resolveUrl() {
   } finally {
     loading.value = false;
   }
+}
+
+function appendQuery(url: string, key: string, value: string): string {
+  const parsed = new URL(url);
+  parsed.searchParams.set(key, value);
+  return parsed.toString();
 }
 
 onMounted(resolveUrl);

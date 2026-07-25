@@ -1,21 +1,28 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Sandbox } from "@miosa/sdk";
 import MiosaPreview from "./MiosaPreview.vue";
+
+const exposeInfo = vi.fn<Parameters<Sandbox["exposeInfo"]>, ReturnType<Sandbox["exposeInfo"]>>().mockResolvedValue({
+  url: "https://3000-sb1.sandbox.cliniciq.com",
+  class: "ephemeral_preview",
+  url_class: "ephemeral_preview",
+  stable_for_embedding: false,
+  recommended_next_action: "publish_when_ready",
+});
 
 vi.mock("@miosa/sdk", () => ({
   Miosa: vi.fn().mockImplementation(() => ({
     sandboxes: {
       get: vi.fn().mockResolvedValue({
-        previewToken: vi.fn().mockResolvedValue({
-          token: "tok_test",
-          url: "https://preview.miosa.app/sb-1?token=tok_test",
-        }),
+        exposeInfo,
       }),
     },
   })),
 }));
 
 describe("MiosaPreview", () => {
+  beforeEach(() => { vi.clearAllMocks(); });
   it("renders loading state initially", () => {
     const wrapper = mount(MiosaPreview, {
       props: { sandboxId: "sb-1", apiKey: "key_test" },
@@ -30,21 +37,33 @@ describe("MiosaPreview", () => {
     await new Promise((r) => setTimeout(r, 0));
     await wrapper.vm.$nextTick();
     const iframe = wrapper.find("iframe");
-    if (iframe.exists()) {
-      expect(iframe.attributes("src")).toContain("preview.miosa.app");
-    }
+    expect(iframe.exists()).toBe(true);
+    expect(iframe.attributes("src")).toContain("sandbox.cliniciq.com");
+    expect(exposeInfo).toHaveBeenCalledOnce();
   });
 
-  it("uses previewToken prop directly when provided", async () => {
+  it("uses previewToken prop with a server-provided previewUrl", async () => {
+    const wrapper = mount(MiosaPreview, {
+      props: {
+        sandboxId: "sb-1",
+        previewUrl: "https://3000-sb1.sandbox.cliniciq.com/",
+        previewToken: "direct_tok",
+      },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    await wrapper.vm.$nextTick();
+    const iframe = wrapper.find("iframe");
+    expect(iframe.exists()).toBe(true);
+    expect(iframe.attributes("src")).toContain("direct_tok");
+  });
+
+  it("emits error when previewToken is provided without previewUrl or apiKey", async () => {
     const wrapper = mount(MiosaPreview, {
       props: { sandboxId: "sb-1", previewToken: "direct_tok" },
     });
     await new Promise((r) => setTimeout(r, 0));
     await wrapper.vm.$nextTick();
-    const iframe = wrapper.find("iframe");
-    if (iframe.exists()) {
-      expect(iframe.attributes("src")).toContain("direct_tok");
-    }
+    expect(wrapper.emitted("error")).toBeTruthy();
   });
 
   it("emits error when neither previewToken nor apiKey given", async () => {

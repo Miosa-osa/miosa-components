@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from "react";
 import { cn } from "../utils/cn.js";
+import { getClient } from "../utils/client.js";
+import { parseTerminalSession, terminalOutput } from "../utils/terminal.js";
 import type { MiosaBaseProps } from "../types.js";
 
 export interface MiosaTerminalProps extends MiosaBaseProps {
@@ -45,16 +47,6 @@ function assertXterm(mod: unknown): asserts mod is XTermModule {
   }
 }
 
-// Allow consumers/bundlers to override via MIOSA_API_URL at build time.
-// We intentionally avoid referencing `process` directly so this module works
-// in pure-browser bundles (Vite, webpack) where `process` is undefined.
-declare const __MIOSA_API_URL__: string | undefined;
-const _envUrl: string | undefined =
-  typeof __MIOSA_API_URL__ !== "undefined" ? __MIOSA_API_URL__ : undefined;
-const WS_BASE: string = _envUrl
-  ? _envUrl.replace(/^http/, "ws")
-  : "wss://api.miosa.ai/api/v1";
-
 export function MiosaTerminal({
   sandboxId,
   apiKey,
@@ -70,15 +62,16 @@ export function MiosaTerminal({
     const el = containerRef.current;
     let disposed = false;
     let ws: WebSocket | null = null;
+    let deleteSession: (() => Promise<void>) | null = null;
 
     // Lazy-load xterm so it stays a peer dep
     async function mount(): Promise<void> {
       let xtermMod: unknown;
       try {
-        xtermMod = await import("@xterm/xterm" as string);
+        xtermMod = await import("@xterm/xterm");
       } catch {
         try {
-          xtermMod = await import("xterm" as string);
+          xtermMod = await import("xterm");
         } catch {
           const err = new Error(
             "[MiosaTerminal] xterm not found. Install: pnpm add @xterm/xterm @xterm/addon-fit",
@@ -93,9 +86,7 @@ export function MiosaTerminal({
 
       let fitAddon: FitAddonInstance | null = null;
       try {
-        const fitMod = (await import(
-          "@xterm/addon-fit" as string
-        )) as FitAddonModule;
+        const fitMod = (await import("@xterm/addon-fit")) as FitAddonModule;
         fitAddon = new fitMod.FitAddon();
       } catch {
         // addon is optional — terminal still works without it
@@ -118,9 +109,18 @@ export function MiosaTerminal({
       term.open(el);
       if (fitAddon) fitAddon.fit();
 
-      // Connect WebSocket PTY
-      const url = `${WS_BASE}/sandboxes/${encodeURIComponent(sandboxId)}/terminal/stream`;
-      ws = new WebSocket(url, ["miosa-pty-v1"]);
+      const sandbox = await getClient(apiKey).sandboxes.get(sandboxId);
+      const session = parseTerminalSession(
+        await sandbox.terminal.create({ cols: term.cols, rows: term.rows }),
+      );
+      deleteSession = () => sandbox.terminal.delete(session.sessionId);
+      if (disposed) {
+        await deleteSession();
+        term.dispose();
+        return;
+      }
+
+      ws = new WebSocket(session.websocketUrl, session.protocols);
       ws.binaryType = "arraybuffer";
 
       ws.addEventListener("open", () => {
@@ -140,7 +140,7 @@ export function MiosaTerminal({
                 term.write(msg["data"]);
               }
             } catch {
-              term.write(ev.data);
+              term.write(terminalOutput(ev.data));
             }
           } else {
             term.write(new Uint8Array(ev.data));
@@ -178,8 +178,7 @@ export function MiosaTerminal({
       });
       ro.observe(el);
 
-      // Auth handshake header via first message (server reads Sec-WebSocket-Protocol)
-      // apiKey is sent as a subprotocol token handled server-side
+      // The create response carries the signed WebSocket URL and protocol.
       term.focus();
 
       // Cleanup closure
@@ -188,6 +187,10 @@ export function MiosaTerminal({
         ro.disconnect();
         ws?.close();
         term.dispose();
+        void deleteSession?.().catch((error: unknown) => {
+          onError?.(error instanceof Error ? error : new Error(String(error)));
+        });
+        deleteSession = null;
       };
 
       // Register cleanup on the outer effect scope
@@ -201,7 +204,11 @@ export function MiosaTerminal({
       disposed = true;
       ws?.close();
       const el2 = el as HTMLDivElement & { _miosaCleanup?: () => void };
-      el2._miosaCleanup?.();
+      if (el2._miosaCleanup) el2._miosaCleanup();
+      else {
+        void deleteSession?.().catch(() => undefined);
+        deleteSession = null;
+      }
     };
   }, [sandboxId, apiKey, theme, onResize, onError]);
 

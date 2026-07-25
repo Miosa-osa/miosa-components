@@ -16,10 +16,9 @@ export default defineConfig({
         [
           "vue",
           "@miosa/sdk",
-          "xterm",
-          "xterm-addon-fit",
-          "monaco-editor",
-        ].includes(id) || id.startsWith("xterm"),
+          "@xterm/xterm",
+          "@xterm/addon-fit",
+        ].includes(id) || id.startsWith("@xterm/"),
       output: {
         globals: { vue: "Vue" },
       },

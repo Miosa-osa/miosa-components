@@ -15,10 +15,7 @@ export default defineConfig({
     "@xterm/xterm",
     "@xterm/addon-fit",
   ],
-  define: {
-    // Allows bundler overrides; falls back to undefined at runtime
-    __MIOSA_API_URL__: "undefined",
-  },
+  noExternal: ["@miosa/sdk"],
   async onSuccess() {
     copyFileSync("src/styles.css", "dist/styles.css");
   },

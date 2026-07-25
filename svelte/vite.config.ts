@@ -16,11 +16,10 @@ export default defineConfig({
         [
           "svelte",
           "@miosa/sdk",
-          "xterm",
-          "xterm-addon-fit",
-          "monaco-editor",
+          "@xterm/xterm",
+          "@xterm/addon-fit",
         ].includes(id) ||
-        id.startsWith("xterm") ||
+        id.startsWith("@xterm/") ||
         id.startsWith("svelte/"),
     },
   },

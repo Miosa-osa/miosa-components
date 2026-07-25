@@ -1,10 +1,13 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Sandbox } from "@miosa/sdk";
 
 // We must mock the client utility before importing the component so the
 // component never reaches the real @miosa/sdk.
 const mockSandboxGet = vi.fn();
+const mockPreviewToken = vi.fn<Parameters<Sandbox["previewToken"]>, ReturnType<Sandbox["previewToken"]>>();
+const mockShare = vi.fn<Parameters<Sandbox["previews"]["share"]>, ReturnType<Sandbox["previews"]["share"]>>();
 
 vi.mock("../utils/client.js", () => ({
   getClient: () => ({
@@ -25,13 +28,17 @@ Object.defineProperty(navigator, "clipboard", {
 describe("MiosaShareButton", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPreviewToken.mockResolvedValue({
+      token: "tok",
+      url: "https://3000-abcd1234.sandbox.cliniciq.com/?mt=tok",
+      expires_at: "2026-07-21T01:00:00Z",
+      scope: "read",
+    });
+    mockShare.mockResolvedValue({ share_url: "https://share.cliniciq.com/p/1" });
     mockSandboxGet.mockResolvedValue({
       id: "sb_test123",
-      share: {
-        create: vi.fn().mockResolvedValue({
-          url: "https://preview.miosa.ai/sb_test123?share=tok",
-        }),
-      },
+      previewToken: mockPreviewToken,
+      previews: { share: mockShare },
     });
   });
 
@@ -54,13 +61,21 @@ describe("MiosaShareButton", () => {
 
     await waitFor(() => {
       expect(mockWriteText).toHaveBeenCalledWith(
-        expect.stringContaining("preview.miosa.ai"),
+        expect.stringContaining("sandbox.cliniciq.com"),
       );
     });
 
     expect(onShare).toHaveBeenCalledWith(
-      expect.stringContaining("preview.miosa.ai"),
+      expect.stringContaining("sandbox.cliniciq.com"),
     );
+    expect(mockPreviewToken).toHaveBeenCalledWith(3600, "read");
+  });
+
+  it("uses the canonical preview share API when previewId is provided", async () => {
+    render(<MiosaShareButton sandboxId="sb_test123" apiKey="key_test" previewId="preview_1" />);
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(mockShare).toHaveBeenCalledWith("preview_1", { ttl_seconds: 3600 }));
+    expect(mockPreviewToken).not.toHaveBeenCalled();
   });
 
   it("shows Copied! label after successful share", async () => {

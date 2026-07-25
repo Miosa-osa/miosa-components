@@ -45,6 +45,7 @@ import { MiosaPreview } from "@miosa/react";
 
 <MiosaPreview
   sandboxId="sb_abc123"
+  previewUrl="https://3000-sb-abc123.sandbox.example.com"
   previewToken="preview_tok_..."
   theme="dark"
   onError={(e) => console.error(e)}
@@ -99,7 +100,7 @@ import { MiosaCodeEditor } from "@miosa/react";
 
 ### MiosaUsage
 
-SVG bar chart of sandbox usage for a given user and period.
+Current account usage summary for a selected period.
 
 ```tsx
 import { MiosaUsage } from "@miosa/react";
@@ -130,10 +131,14 @@ import { MiosaShareButton } from "@miosa/react";
 
 ## Auth
 
-Every component accepts either:
+Preview accepts either an API key or a server-provided preview URL and token.
+
+Terminal, file tree, usage, and sharing operations require an API key because they call authenticated SDK resources.
+
+Preview authentication options are:
 
 - `apiKey` — full access, use only in server-rendered or trusted contexts
-- `previewToken` — read-only embed token, safe for browser code
+- `previewToken` with `previewUrl` — read-only embed credentials, safe for browser code
 
 ---
 

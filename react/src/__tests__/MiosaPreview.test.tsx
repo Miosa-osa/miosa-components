@@ -1,8 +1,10 @@
 import React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import type { Sandbox } from "@miosa/sdk";
 
 const mockSandboxGet = vi.fn();
+const mockExposeInfo = vi.fn<Parameters<Sandbox["exposeInfo"]>, ReturnType<Sandbox["exposeInfo"]>>();
 
 vi.mock("../utils/client.js", () => ({
   getClient: () => ({
@@ -15,9 +17,16 @@ const { MiosaPreview } = await import("../components/MiosaPreview.js");
 describe("MiosaPreview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockExposeInfo.mockResolvedValue({
+      url: "https://3000-abcd1234.sandbox.cliniciq.com/",
+      class: "ephemeral_preview",
+      url_class: "ephemeral_preview",
+      stable_for_embedding: false,
+      recommended_next_action: "publish_when_ready",
+    });
     mockSandboxGet.mockResolvedValue({
       id: "sb_test123",
-      preview_url: "https://preview.miosa.ai/sb_test123",
+      exposeInfo: mockExposeInfo,
     });
   });
 
@@ -26,6 +35,7 @@ describe("MiosaPreview", () => {
       <MiosaPreview
         sandboxId="sb_test123"
         previewToken="tok_abc"
+        previewUrl="https://3000-abcd1234.sandbox.cliniciq.com/"
         theme="dark"
       />,
     );
@@ -34,7 +44,7 @@ describe("MiosaPreview", () => {
       const frame = screen.getByTitle("Sandbox preview");
       expect(frame).toBeTruthy();
       expect(frame.getAttribute("src")).toContain("mt=tok_abc");
-      expect(frame.getAttribute("src")).toContain("sb_test123");
+      expect(frame.getAttribute("src")).toContain("sandbox.cliniciq.com");
     });
   });
 
@@ -63,12 +73,13 @@ describe("MiosaPreview", () => {
     expect(screen.getByText(/Preview unavailable/)).toBeTruthy();
   });
 
-  it("resolves preview_url via apiKey", async () => {
+  it("resolves the canonical exposeInfo URL via apiKey", async () => {
     render(<MiosaPreview sandboxId="sb_test123" apiKey="key_test" />);
 
     await waitFor(() => {
       const frame = screen.getByTitle("Sandbox preview");
-      expect(frame.getAttribute("src")).toContain("preview.miosa.ai");
+      expect(frame.getAttribute("src")).toContain("sandbox.cliniciq.com");
+      expect(mockExposeInfo).toHaveBeenCalledOnce();
     });
   });
 
@@ -77,6 +88,7 @@ describe("MiosaPreview", () => {
       <MiosaPreview
         sandboxId="sb_test123"
         previewToken="tok_abc"
+        previewUrl="https://3000-abcd1234.sandbox.cliniciq.com/"
         theme="light"
       />,
     );
@@ -89,6 +101,7 @@ describe("MiosaPreview", () => {
       <MiosaPreview
         sandboxId="sb_test123"
         previewToken="tok_abc"
+        previewUrl="https://3000-abcd1234.sandbox.cliniciq.com/"
         className="my-custom"
       />,
     );
