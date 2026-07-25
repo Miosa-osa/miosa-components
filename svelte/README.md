@@ -7,7 +7,7 @@ Svelte 5 components for [MIOSA](https://miosa.ai) sandbox infrastructure.
 ```bash
 npm install @miosa/svelte @miosa/sdk
 # optional peer deps
-npm install xterm xterm-addon-fit monaco-editor
+npm install @xterm/xterm @xterm/addon-fit
 ```
 
 ## Components
@@ -61,7 +61,7 @@ Interactive file tree with live file-watch events.
 
 ### MiosaUsage
 
-Usage stats for a given external user.
+Current account usage summary.
 
 ```svelte
 <MiosaUsage
@@ -80,6 +80,7 @@ Mints a 24-hour preview token and copies the URL to clipboard.
 <MiosaShareButton
   sandboxId="sb-abc123"
   apiKey="mk_live_..."
+  previewId="preview-123"
   on:share={(e) => console.log('Shared:', e.detail)}
 />
 ```

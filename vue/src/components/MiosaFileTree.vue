@@ -10,6 +10,13 @@ interface FileNode {
   expanded?: boolean;
 }
 
+interface SandboxFileTreeNode {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+  children?: SandboxFileTreeNode[];
+}
+
 interface FlatNode {
   node: FileNode;
   depth: number;
@@ -34,29 +41,23 @@ const flatNodes = ref<FlatNode[]>([]);
 const loading = ref(true);
 const error = ref<Error | null>(null);
 
-function buildTree(entries: { path: string; type: string }[]): FileNode[] {
-  const root: FileNode[] = [];
-  for (const entry of entries) {
-    const parts = entry.path.replace(/^\//, "").split("/");
-    if (!props.showHidden && parts.some((p) => p.startsWith("."))) continue;
-    let nodes = root;
-    for (let i = 0; i < parts.length; i++) {
-      const name = parts[i];
-      let node = nodes.find((n) => n.name === name);
-      if (!node) {
-        node = {
-          name,
-          path: "/" + parts.slice(0, i + 1).join("/"),
-          type: i === parts.length - 1 ? (entry.type as "file" | "dir") : "dir",
-          expanded: props.defaultExpanded,
-        };
-        if (node.type === "dir") node.children = [];
-        nodes.push(node);
-      }
-      if (node.children) nodes = node.children;
-    }
-  }
-  return root;
+function buildNode(node: SandboxFileTreeNode): FileNode | null {
+  if (!props.showHidden && node.name.startsWith(".")) return null;
+  const children = node.children
+    ?.map(buildNode)
+    .filter((child): child is FileNode => child !== null);
+  return {
+    name: node.name,
+    path: node.path,
+    type: node.type,
+    expanded: props.defaultExpanded,
+    ...(children ? { children } : {}),
+  };
+}
+
+function buildTree(root: SandboxFileTreeNode): FileNode[] {
+  const nodes = root.type === "dir" && root.path === "/workspace" ? root.children ?? [] : [root];
+  return nodes.map(buildNode).filter((node): node is FileNode => node !== null);
 }
 
 function flatten(nodes: FileNode[], depth = 0): FlatNode[] {
@@ -71,6 +72,8 @@ function flatten(nodes: FileNode[], depth = 0): FlatNode[] {
 }
 
 let tree: FileNode[] = [];
+let watchIterator: AsyncIterableIterator<unknown> | null = null;
+let generation = 0;
 
 function refreshFlat() {
   flatNodes.value = flatten(tree);
@@ -82,14 +85,36 @@ async function loadFiles() {
   try {
     const client = new Miosa({ apiKey: props.apiKey });
     const sandbox = await client.sandboxes.get(props.sandboxId);
-    const result = await (sandbox as any).files.list("/workspace");
-    tree = buildTree(result.entries ?? result ?? []);
+    tree = buildTree(await sandbox.files.tree("/workspace", 4));
     refreshFlat();
   } catch (e) {
     error.value = e instanceof Error ? e : new Error(String(e));
   } finally {
     loading.value = false;
   }
+}
+
+async function watchFiles(currentGeneration: number) {
+  try {
+    const sandbox = await new Miosa({ apiKey: props.apiKey }).sandboxes.get(props.sandboxId);
+    const iterator = sandbox.files.watch();
+    watchIterator = iterator;
+    for await (const change of iterator) {
+      if (generation !== currentGeneration) break;
+      emit("change", change.path, change.type);
+      await loadFiles();
+    }
+  } catch (e) {
+    if (generation === currentGeneration) error.value = e instanceof Error ? e : new Error(String(e));
+  }
+}
+
+function restart() {
+  generation += 1;
+  void watchIterator?.return?.();
+  watchIterator = null;
+  void loadFiles();
+  void watchFiles(generation);
 }
 
 function toggleDir(node: FileNode) {
@@ -99,9 +124,12 @@ function toggleDir(node: FileNode) {
   }
 }
 
-onMounted(() => void loadFiles());
-watch(() => props.sandboxId, loadFiles);
-onUnmounted(() => {});
+onMounted(restart);
+watch(() => [props.sandboxId, props.apiKey, props.showHidden], restart);
+onUnmounted(() => {
+  generation += 1;
+  void watchIterator?.return?.();
+});
 </script>
 
 <template>

@@ -3,6 +3,13 @@ import { cn } from "../utils/cn.js";
 import { getClient } from "../utils/client.js";
 import type { MiosaBaseProps } from "../types.js";
 
+interface SandboxFileTreeNode {
+  path: string;
+  name: string;
+  type: "file" | "dir";
+  children?: SandboxFileTreeNode[];
+}
+
 export interface FileNode {
   path: string;
   name: string;
@@ -86,19 +93,26 @@ function TreeNode({
   );
 }
 
-function normalizeTree(raw: unknown): FileNode[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((item): FileNode => {
-    const r = item as Record<string, unknown>;
-    return {
-      path: String(r["path"] ?? ""),
-      name: String(r["name"] ?? r["path"] ?? ""),
-      type: r["type"] === "directory" ? "directory" : "file",
-      ...(r["children"] !== undefined
-        ? { children: normalizeTree(r["children"]) }
-        : {}),
-    };
-  });
+function normalizeNode(node: SandboxFileTreeNode, showHidden: boolean): FileNode | null {
+  if (!showHidden && node.name.startsWith(".")) return null;
+  const children = node.children
+    ?.map((child) => normalizeNode(child, showHidden))
+    .filter((child): child is FileNode => child !== null);
+  return {
+    path: node.path,
+    name: node.name,
+    type: node.type === "dir" ? "directory" : "file",
+    ...(children ? { children } : {}),
+  };
+}
+
+function normalizeTree(root: SandboxFileTreeNode, showHidden: boolean): FileNode[] {
+  const nodes = root.type === "dir" && root.path === "/workspace"
+    ? root.children ?? []
+    : [root];
+  return nodes
+    .map((node) => normalizeNode(node, showHidden))
+    .filter((node): node is FileNode => node !== null);
 }
 
 export function MiosaFileTree({
@@ -116,26 +130,13 @@ export function MiosaFileTree({
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(defaultExpanded),
   );
-  const watchCleanupRef = useRef<(() => void) | null>(null);
+  const watchIteratorRef = useRef<AsyncIterableIterator<unknown> | null>(null);
 
   const load = useCallback(async () => {
     try {
       const client = getClient(apiKey);
       const sandbox = await client.sandboxes.get(sandboxId);
-      const raw = sandbox as unknown as Record<string, unknown>;
-      // files.tree is available via the files sub-resource
-      const filesResource = raw["files"] as Record<string, unknown> | undefined;
-      let tree: FileNode[] = [];
-      if (filesResource && typeof filesResource["tree"] === "function") {
-        const result = await (
-          filesResource["tree"] as (opts: unknown) => Promise<unknown>
-        )({
-          path: "/workspace",
-          depth: 4,
-          show_hidden: showHidden,
-        });
-        tree = normalizeTree(result);
-      }
+      const tree = normalizeTree(await sandbox.files.tree("/workspace", 4), showHidden);
       setState({ status: "ready", tree });
       onChange?.(tree);
     } catch (err) {
@@ -154,17 +155,11 @@ export function MiosaFileTree({
       try {
         const client = getClient(apiKey);
         const sandbox = await client.sandboxes.get(sandboxId);
-        const raw = sandbox as unknown as Record<string, unknown>;
-        const filesResource = raw["files"] as
-          | Record<string, unknown>
-          | undefined;
-        if (filesResource && typeof filesResource["watch"] === "function") {
-          const unwatch = await (
-            filesResource["watch"] as (cb: () => void) => Promise<() => void>
-          )(() => {
-            if (!cancelled) void load();
-          });
-          watchCleanupRef.current = unwatch;
+        const iterator = sandbox.files.watch();
+        watchIteratorRef.current = iterator;
+        for await (const _change of iterator) {
+          if (cancelled) break;
+          await load();
         }
       } catch {
         // watch is best-effort; failures don't surface as errors
@@ -174,7 +169,9 @@ export function MiosaFileTree({
 
     return () => {
       cancelled = true;
-      watchCleanupRef.current?.();
+      const iterator = watchIteratorRef.current;
+      watchIteratorRef.current = null;
+      void iterator?.return?.();
     };
   }, [sandboxId, apiKey, load]);
 

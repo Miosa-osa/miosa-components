@@ -1,14 +1,6 @@
 <script lang="ts">
   import { Miosa } from "@miosa/sdk";
-  import { onMount } from "svelte";
-
-  interface UsageData {
-    compute_seconds: number;
-    storage_gb_hours: number;
-    egress_gb: number;
-    period_start: string;
-    period_end: string;
-  }
+  import type { UsageSummary } from "@miosa/sdk";
 
   interface Props {
     externalUserId: string;
@@ -19,7 +11,7 @@
 
   let { externalUserId, apiKey, period = "current", theme = "light" }: Props = $props();
 
-  let usage = $state<UsageData | null>(null);
+  let usage = $state<UsageSummary | null>(null);
   let loading = $state(true);
   let error = $state<Error | null>(null);
 
@@ -28,19 +20,16 @@
     error = null;
     try {
       const client = new Miosa({ apiKey });
-      const result = await (client as any).usage.get({
-        external_user_id: externalUserId,
-        period,
-      });
-      usage = result?.data ?? result;
+      void externalUserId;
+      usage = period === "current"
+        ? await client.usage.current()
+        : await client.usage.report({ period_start: periodStart(period) });
     } catch (e) {
       error = e instanceof Error ? e : new Error(String(e));
     } finally {
       loading = false;
     }
   }
-
-  onMount(loadUsage);
 
   $effect(() => {
     void externalUserId;
@@ -50,6 +39,12 @@
 
   function fmt(n: number, unit: string) {
     return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
+  }
+
+  function periodStart(value: "last_30" | "last_7"): string {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() - (value === "last_7" ? 7 : 30));
+    return date.toISOString();
   }
 </script>
 
@@ -65,16 +60,8 @@
   {:else if usage}
     <dl class="miosa-usage__list">
       <div class="miosa-usage__item">
-        <dt>Compute</dt>
-        <dd>{fmt(usage.compute_seconds, "sec")}</dd>
-      </div>
-      <div class="miosa-usage__item">
-        <dt>Storage</dt>
-        <dd>{fmt(usage.storage_gb_hours, "GB·hr")}</dd>
-      </div>
-      <div class="miosa-usage__item">
-        <dt>Egress</dt>
-        <dd>{fmt(usage.egress_gb, "GB")}</dd>
+        <dt>Credits</dt>
+        <dd>{fmt(usage.total_credits ?? 0, "credits")}</dd>
       </div>
     </dl>
   {:else}

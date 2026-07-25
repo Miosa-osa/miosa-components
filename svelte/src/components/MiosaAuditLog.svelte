@@ -27,9 +27,9 @@
   let error = $state<Error | null>(null);
   let cursor = $state<string | undefined>(undefined);
   let expandedId = $state<string | null>(null);
-  let filterAction = $state(filters?.action ?? "");
-  let filterActor = $state(filters?.actor ?? "");
-  let filterResource = $state(filters?.resource ?? "");
+  let filterAction = $derived(filters?.action ?? "");
+  let filterActor = $derived(filters?.actor ?? "");
+  let filterResource = $derived(filters?.resource ?? "");
 
   async function load(nextCursor?: string) {
     if (!nextCursor) { loading = true; events = []; }

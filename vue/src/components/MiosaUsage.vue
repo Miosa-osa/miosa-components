@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { Miosa } from "@miosa/sdk";
+import type { UsageSummary } from "@miosa/sdk";
 import { onMounted, ref, watch } from "vue";
-
-interface UsageData {
-  compute_seconds: number;
-  storage_gb_hours: number;
-  egress_gb: number;
-  period_start: string;
-  period_end: string;
-}
 
 const props = withDefaults(
   defineProps<{
@@ -20,7 +13,7 @@ const props = withDefaults(
   { period: "current", theme: "light" },
 );
 
-const usage = ref<UsageData | null>(null);
+const usage = ref<UsageSummary | null>(null);
 const loading = ref(true);
 const error = ref<Error | null>(null);
 
@@ -29,11 +22,10 @@ async function loadUsage() {
   error.value = null;
   try {
     const client = new Miosa({ apiKey: props.apiKey });
-    const result = await (client as any).usage.get({
-      external_user_id: props.externalUserId,
-      period: props.period,
-    });
-    usage.value = result?.data ?? result;
+    void props.externalUserId;
+    usage.value = props.period === "current"
+      ? await client.usage.current()
+      : await client.usage.report({ period_start: periodStart(props.period) });
   } catch (e) {
     error.value = e instanceof Error ? e : new Error(String(e));
   } finally {
@@ -46,6 +38,12 @@ watch(() => [props.externalUserId, props.period], loadUsage);
 
 function fmt(n: number, unit: string) {
   return `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
+}
+
+function periodStart(period: "last_30" | "last_7"): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - (period === "last_7" ? 7 : 30));
+  return date.toISOString();
 }
 </script>
 
@@ -61,16 +59,8 @@ function fmt(n: number, unit: string) {
     </div>
     <dl v-else-if="usage" class="miosa-usage__list">
       <div class="miosa-usage__item">
-        <dt>Compute</dt>
-        <dd>{{ fmt(usage.compute_seconds, "sec") }}</dd>
-      </div>
-      <div class="miosa-usage__item">
-        <dt>Storage</dt>
-        <dd>{{ fmt(usage.storage_gb_hours, "GB·hr") }}</dd>
-      </div>
-      <div class="miosa-usage__item">
-        <dt>Egress</dt>
-        <dd>{{ fmt(usage.egress_gb, "GB") }}</dd>
+        <dt>Credits</dt>
+        <dd>{{ fmt(usage.total_credits ?? 0, "credits") }}</dd>
       </div>
     </dl>
     <div v-else class="miosa-usage__state">No usage data.</div>

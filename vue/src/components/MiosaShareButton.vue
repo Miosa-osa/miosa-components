@@ -5,6 +5,8 @@ import { ref } from "vue";
 const props = defineProps<{
   sandboxId: string;
   apiKey: string;
+  previewId?: string;
+  expiresIn?: number;
 }>();
 
 const emit = defineEmits<{
@@ -21,10 +23,14 @@ async function handleShare() {
   try {
     const client = new Miosa({ apiKey: props.apiKey });
     const sandbox = await client.sandboxes.get(props.sandboxId);
-    const result = await (sandbox as any).previewToken(86400, "read");
-    shareUrl.value = result.url;
-    await navigator.clipboard.writeText(result.url).catch(() => undefined);
-    emit("share", result.url);
+    const result = props.previewId
+      ? await sandbox.previews.share(props.previewId, { ttl_seconds: props.expiresIn ?? 86400 })
+      : await sandbox.previewToken(props.expiresIn ?? 86400, "read");
+    const url = String(result["url"] ?? result["share_url"] ?? "");
+    if (!url) throw new Error("Share response did not include a URL");
+    shareUrl.value = url;
+    await navigator.clipboard.writeText(url).catch(() => undefined);
+    emit("share", url);
   } catch (e) {
     error.value = e instanceof Error ? e : new Error(String(e));
   } finally {

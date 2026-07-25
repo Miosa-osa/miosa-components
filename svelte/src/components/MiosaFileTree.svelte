@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Miosa } from "@miosa/sdk";
-  import { createEventDispatcher, onDestroy, onMount } from "svelte";
+  import { createEventDispatcher } from "svelte";
 
   interface FileNode {
     name: string;
@@ -8,6 +8,18 @@
     type: "file" | "dir";
     children?: FileNode[];
     expanded: boolean;
+  }
+
+  interface SandboxFileTreeNode {
+    name: string;
+    path: string;
+    type: "file" | "dir";
+    children?: SandboxFileTreeNode[];
+  }
+
+  interface SandboxFileChange {
+    path: string;
+    type: "created" | "deleted" | "modified";
   }
 
   interface Props {
@@ -28,29 +40,23 @@
   let loading = $state(true);
   let error = $state<Error | null>(null);
 
-  function buildTree(entries: { path: string; type: string }[]): FileNode[] {
-    const root: FileNode[] = [];
-    for (const entry of entries) {
-      const parts = entry.path.replace(/^\//, "").split("/");
-      if (!showHidden && parts.some((p) => p.startsWith("."))) continue;
-      let nodes = root;
-      for (let i = 0; i < parts.length; i++) {
-        const name = parts[i];
-        let node = nodes.find((n) => n.name === name);
-        if (!node) {
-          node = {
-            name,
-            path: "/" + parts.slice(0, i + 1).join("/"),
-            type: i === parts.length - 1 ? (entry.type as "file" | "dir") : "dir",
-            expanded: defaultExpanded,
-          };
-          if (node.type === "dir") node.children = [];
-          nodes.push(node);
-        }
-        if (node.children) nodes = node.children;
-      }
-    }
-    return root;
+  function buildNode(node: SandboxFileTreeNode): FileNode | null {
+    if (!showHidden && node.name.startsWith(".")) return null;
+    const children = node.children
+      ?.map(buildNode)
+      .filter((child): child is FileNode => child !== null);
+    return {
+      name: node.name,
+      path: node.path,
+      type: node.type,
+      expanded: defaultExpanded,
+      ...(children ? { children } : {}),
+    };
+  }
+
+  function buildTree(root: SandboxFileTreeNode): FileNode[] {
+    const nodes = root.type === "dir" && root.path === "/workspace" ? root.children ?? [] : [root];
+    return nodes.map(buildNode).filter((node): node is FileNode => node !== null);
   }
 
   async function loadFiles() {
@@ -59,8 +65,7 @@
     try {
       const client = new Miosa({ apiKey });
       const sandbox = await client.sandboxes.get(sandboxId);
-      const result = await (sandbox as any).files.list("/workspace");
-      tree = buildTree(result.entries ?? result ?? []);
+      tree = buildTree(await sandbox.files.tree("/workspace", 4));
     } catch (e) {
       error = e instanceof Error ? e : new Error(String(e));
     } finally {
@@ -86,8 +91,32 @@
 
   let flatNodes = $derived(flattenTree(tree));
 
-  onMount(loadFiles);
-  onDestroy(() => {});
+  $effect(() => {
+    void sandboxId;
+    void apiKey;
+    void showHidden;
+    let cancelled = false;
+    let iterator: AsyncIterableIterator<SandboxFileChange> | null = null;
+    void loadFiles();
+    void (async () => {
+      try {
+        const sandbox = await new Miosa({ apiKey }).sandboxes.get(sandboxId);
+        const watch = sandbox.files.watch();
+        iterator = watch;
+        for await (const change of watch) {
+          if (cancelled) break;
+          dispatch("change", change);
+          await loadFiles();
+        }
+      } catch (e) {
+        if (!cancelled) error = e instanceof Error ? e : new Error(String(e));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      void iterator?.return?.();
+    };
+  });
 </script>
 
 <div class="miosa-filetree" role="tree" aria-label="File tree">

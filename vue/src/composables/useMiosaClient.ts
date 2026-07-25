@@ -10,7 +10,7 @@ export function useMiosaClient(apiKey: string) {
     expiresIn = 3600,
   ): Promise<{ token: string; url: string }> {
     const sandbox = await client.value.sandboxes.get(sandboxId);
-    return (sandbox as any).previewToken(expiresIn);
+    return sandbox.previewToken(expiresIn);
   }
 
   return { client, error, mintPreviewToken };

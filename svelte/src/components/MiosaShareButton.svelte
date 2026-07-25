@@ -5,9 +5,11 @@
   interface Props {
     sandboxId: string;
     apiKey: string;
+    previewId?: string;
+    expiresIn?: number;
   }
 
-  let { sandboxId, apiKey }: Props = $props();
+  let { sandboxId, apiKey, previewId, expiresIn = 86400 }: Props = $props();
 
   const dispatch = createEventDispatcher<{ share: string }>();
 
@@ -21,10 +23,14 @@
     try {
       const client = new Miosa({ apiKey });
       const sandbox = await client.sandboxes.get(sandboxId);
-      const result = await (sandbox as any).previewToken(86400, "read");
-      shareUrl = result.url;
-      await navigator.clipboard.writeText(result.url).catch(() => undefined);
-      dispatch("share", result.url);
+      const result = previewId
+        ? await sandbox.previews.share(previewId, { ttl_seconds: expiresIn })
+        : await sandbox.previewToken(expiresIn, "read");
+      const url = String(result["url"] ?? result["share_url"] ?? "");
+      if (!url) throw new Error("Share response did not include a URL");
+      shareUrl = url;
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      dispatch("share", url);
     } catch (e) {
       error = e instanceof Error ? e : new Error(String(e));
     } finally {

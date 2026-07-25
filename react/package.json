@@ -1,6 +1,6 @@
 {
   "name": "@miosa/react",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "description": "Drop-in React components for MIOSA sandboxes — preview, terminal, file tree, usage, and more",
   "license": "MIT",
   "author": "MIOSA <hello@miosa.ai>",
@@ -31,11 +31,12 @@
   },
   "files": [
     "dist",
-    "src",
     "README.md"
   ],
   "scripts": {
     "build": "tsup",
+    "check:exports": "node ../../.github/scripts/check-wrapper-exports.mjs",
+    "prepack": "pnpm build && pnpm check:exports",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -45,8 +46,12 @@
     "clean": "rm -rf dist"
   },
   "peerDependencies": {
+    "@monaco-editor/react": "^4.6.0",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "react": "^18.0.0 || ^19.0.0",
-    "react-dom": "^18.0.0 || ^19.0.0"
+    "react-dom": "^18.0.0 || ^19.0.0",
+    "xterm": "^5.3.0"
   },
   "peerDependenciesMeta": {
     "@monaco-editor/react": {
@@ -63,7 +68,7 @@
     }
   },
   "dependencies": {
-    "@miosa/sdk": "^1.0.0"
+    "@miosa/sdk": "^2.0.3"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.4.0",
@@ -82,5 +87,11 @@
   },
   "engines": {
     "node": ">=18.0.0"
-  }
+  },
+  "pnpm": {
+    "overrides": {
+      "dompurify": "^3.4.12"
+    }
+  },
+  "packageManager": "pnpm@9.15.4+sha512.b2dc20e2fc72b3e18848459b37359a32064663e5627a51e4c74b2c29dd8e8e0491483c3abb40789cfd578bf362fb6ba8261b05f0387d76792ed6e23ea3b1b6a0"
 }

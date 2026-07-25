@@ -1,9 +1,11 @@
 <script lang="ts">
   import { Miosa } from "@miosa/sdk";
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy } from "svelte";
 
   interface Props {
     sandboxId: string;
+    /** Exact server-provided preview URL. Prefer this for white-label tenants. */
+    previewUrl?: string;
     previewToken?: string;
     apiKey?: string;
     theme?: "light" | "dark";
@@ -16,6 +18,7 @@
     apiKey,
     theme = "light",
     class: className = "",
+    previewUrl,
   }: Props = $props();
 
   let iframeUrl = $state<string | null>(null);
@@ -33,15 +36,16 @@
     loading = true;
     error = null;
     try {
-      if (previewToken) {
-        iframeUrl = `https://preview.miosa.app/${sandboxId}?token=${previewToken}`;
+      if (previewUrl) {
+        iframeUrl = previewToken ? appendQuery(previewUrl, "mt", previewToken) : previewUrl;
+      } else if (previewToken) {
+        throw new Error("previewUrl is required when previewToken is provided without apiKey");
       } else if (apiKey) {
         const client = new Miosa({ apiKey });
         const sandbox = await client.sandboxes.get(sandboxId);
-        const result = await (sandbox as any).previewToken(3600);
-        iframeUrl = result.url;
+        iframeUrl = (await sandbox.exposeInfo()).url;
       } else {
-        throw new Error("Either previewToken or apiKey is required");
+        throw new Error("apiKey or previewUrl is required to resolve a sandbox preview");
       }
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
@@ -52,8 +56,6 @@
     }
   }
 
-  onMount(resolveUrl);
-
   $effect(() => {
     void sandboxId;
     resolveUrl();
@@ -62,6 +64,12 @@
   onDestroy(() => {
     iframeUrl = null;
   });
+
+  function appendQuery(url: string, key: string, value: string): string {
+    const parsed = new URL(url);
+    parsed.searchParams.set(key, value);
+    return parsed.toString();
+  }
 </script>
 
 <div
