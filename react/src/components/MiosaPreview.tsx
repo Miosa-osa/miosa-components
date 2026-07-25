@@ -6,6 +6,8 @@ import type { MiosaAuth, MiosaBaseProps } from "../types.js";
 export type MiosaPreviewProps = MiosaBaseProps &
   MiosaAuth & {
     sandboxId: string;
+    /** Exact server-provided preview URL. Prefer this for white-label tenants. */
+    previewUrl?: string;
   };
 
 type State =
@@ -17,6 +19,7 @@ type State =
 export function MiosaPreview({
   sandboxId,
   previewToken,
+  previewUrl,
   apiKey,
   theme = "dark",
   onError,
@@ -33,25 +36,26 @@ export function MiosaPreview({
 
     async function resolve(): Promise<void> {
       try {
-        if (previewToken) {
-          // Consumer supplied a pre-minted token — build the iframe URL directly.
-          // The platform embeds at: https://preview.miosa.ai/{sandboxId}?mt={token}
-          const url = `https://preview.miosa.ai/${encodeURIComponent(sandboxId)}?mt=${encodeURIComponent(previewToken)}`;
+        if (previewUrl) {
+          const url = previewToken
+            ? appendQuery(previewUrl, "mt", previewToken)
+            : previewUrl;
           if (!cancelled) setState({ status: "ready", url });
           return;
         }
 
-        if (!apiKey) return;
+        if (previewToken) {
+          throw new Error("previewUrl is required when previewToken is provided without apiKey");
+        }
+
+        if (!apiKey) {
+          throw new Error("apiKey or previewUrl is required to resolve a sandbox preview");
+        }
+
         const client = getClient(apiKey);
-        // Fetch sandbox to get its preview URL / slug
         const sandbox = await client.sandboxes.get(sandboxId);
-        // The API returns a preview_url field on the sandbox object
-        const raw = sandbox as unknown as Record<string, unknown>;
-        const previewUrl =
-          typeof raw["preview_url"] === "string"
-            ? raw["preview_url"]
-            : `https://preview.miosa.ai/${encodeURIComponent(sandboxId)}`;
-        if (!cancelled) setState({ status: "ready", url: previewUrl });
+        const { url } = await sandbox.exposeInfo();
+        if (!cancelled) setState({ status: "ready", url });
       } catch (err) {
         const error = err instanceof Error ? err : new Error(String(err));
         if (!cancelled) {
@@ -67,7 +71,7 @@ export function MiosaPreview({
       cancelled = true;
       mountedRef.current = false;
     };
-  }, [sandboxId, previewToken, apiKey, onError]);
+  }, [sandboxId, previewToken, previewUrl, apiKey, onError]);
 
   const base = "miosa-preview";
 
@@ -103,4 +107,10 @@ export function MiosaPreview({
       )}
     </div>
   );
+}
+
+function appendQuery(url: string, key: string, value: string): string {
+  const parsed = new URL(url);
+  parsed.searchParams.set(key, value);
+  return parsed.toString();
 }

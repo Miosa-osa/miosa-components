@@ -1,18 +1,26 @@
 {
   "name": "@miosa/svelte",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "description": "Svelte 5 components for MIOSA sandbox infrastructure",
   "license": "MIT",
   "author": "MIOSA <hello@miosa.ai>",
   "homepage": "https://miosa.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miosa-ai/miosa.git",
+    "directory": "sdks/svelte"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "svelte": "./dist/index.js",
   "exports": {
     ".": {
+      "types": "./dist/index.d.ts",
+      "svelte": "./dist/index.js",
       "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
+      "default": "./dist/index.js"
     }
   },
   "files": [
@@ -20,23 +28,30 @@
     "README.md"
   ],
   "scripts": {
-    "build": "vite build",
+    "build": "svelte-package -i src -o dist && find dist -type f -name '*.test.*' -delete",
+    "check:exports": "node ../../.github/scripts/check-wrapper-exports.mjs",
+    "prepack": "pnpm build && pnpm check:exports",
     "test": "vitest run",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json"
   },
   "peerDependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "svelte": "^4.0.0 || ^5.0.0"
   },
   "peerDependenciesMeta": {
-    "xterm": {
+    "@xterm/addon-fit": {
       "optional": true
     },
-    "monaco-editor": {
+    "@xterm/xterm": {
       "optional": true
     }
   },
+  "dependencies": {
+    "@miosa/sdk": "^2.0.3"
+  },
   "devDependencies": {
-    "@miosa/sdk": "^1.0.0",
+    "@sveltejs/package": "^2.3.0",
     "@sveltejs/vite-plugin-svelte": "^4.0.0",
     "@testing-library/svelte": "^5.0.0",
     "jsdom": "^24.0.0",
@@ -45,5 +60,6 @@
     "typescript": "^5.4.0",
     "vite": "^5.0.0",
     "vitest": "^1.6.0"
-  }
+  },
+  "packageManager": "pnpm@9.15.4+sha512.b2dc20e2fc72b3e18848459b37359a32064663e5627a51e4c74b2c29dd8e8e0491483c3abb40789cfd578bf362fb6ba8261b05f0387d76792ed6e23ea3b1b6a0"
 }

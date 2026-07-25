@@ -1,42 +1,54 @@
 {
   "name": "@miosa/vue",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "description": "Vue 3 components for MIOSA sandbox infrastructure",
   "license": "MIT",
   "author": "MIOSA <hello@miosa.ai>",
   "homepage": "https://miosa.ai",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miosa-ai/miosa.git",
+    "directory": "sdks/vue"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "types": "./dist/index.d.ts"
-    }
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/style.css"
   },
   "files": [
     "dist",
     "README.md"
   ],
   "scripts": {
-    "build": "vite build && vue-tsc --declaration --emitDeclarationOnly --outDir dist",
+    "build": "vite build && vue-tsc -p tsconfig.build.json --declaration --emitDeclarationOnly --outDir dist",
+    "check:exports": "node ../../.github/scripts/check-wrapper-exports.mjs",
+    "prepack": "pnpm build && pnpm check:exports",
     "test": "vitest run",
     "typecheck": "vue-tsc --noEmit"
   },
   "peerDependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
     "vue": "^3.0.0"
   },
   "peerDependenciesMeta": {
-    "xterm": {
+    "@xterm/addon-fit": {
       "optional": true
     },
-    "monaco-editor": {
+    "@xterm/xterm": {
       "optional": true
     }
   },
+  "dependencies": {
+    "@miosa/sdk": "^2.0.3"
+  },
   "devDependencies": {
-    "@miosa/sdk": "^1.0.0",
     "@vitejs/plugin-vue": "^5.0.0",
     "@vue/test-utils": "^2.4.0",
     "jsdom": "^24.0.0",
@@ -45,5 +57,6 @@
     "vitest": "^1.6.0",
     "vue": "^3.4.0",
     "vue-tsc": "^2.0.0"
-  }
+  },
+  "packageManager": "pnpm@9.15.4+sha512.b2dc20e2fc72b3e18848459b37359a32064663e5627a51e4c74b2c29dd8e8e0491483c3abb40789cfd578bf362fb6ba8261b05f0387d76792ed6e23ea3b1b6a0"
 }

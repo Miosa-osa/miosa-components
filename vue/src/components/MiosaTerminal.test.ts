@@ -1,21 +1,25 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
+import type { Sandbox } from "@miosa/sdk";
 import MiosaTerminal from "./MiosaTerminal.vue";
+
+const create = vi.fn<Parameters<Sandbox["terminal"]["create"]>, ReturnType<Sandbox["terminal"]["create"]>>().mockResolvedValue({
+  session_id: "term_1", ws_url: "https://terminal.example/ws", token: "ticket", protocol: "miosa-pty-v1",
+});
+const deleteSession = vi.fn<Parameters<Sandbox["terminal"]["delete"]>, ReturnType<Sandbox["terminal"]["delete"]>>().mockResolvedValue(undefined);
 
 vi.mock("@miosa/sdk", () => ({
   Miosa: vi.fn().mockImplementation(() => ({
     sandboxes: {
       get: vi.fn().mockResolvedValue({
-        previewToken: vi
-          .fn()
-          .mockResolvedValue({ token: "tok", url: "wss://x" }),
+        terminal: { create, delete: deleteSession },
       }),
     },
   })),
 }));
 
 // xterm is a peer dep — mock dynamic import
-vi.mock("xterm", () => ({
+vi.mock("@xterm/xterm", () => ({
   Terminal: vi.fn().mockImplementation(() => ({
     loadAddon: vi.fn(),
     open: vi.fn(),
@@ -25,7 +29,7 @@ vi.mock("xterm", () => ({
   })),
 }));
 
-vi.mock("xterm-addon-fit", () => ({
+vi.mock("@xterm/addon-fit", () => ({
   FitAddon: vi.fn().mockImplementation(() => ({ fit: vi.fn() })),
 }));
 
@@ -54,5 +58,13 @@ describe("MiosaTerminal", () => {
       props: { sandboxId: "sb-4", apiKey: "key_test" },
     });
     expect(wrapper.find(".miosa-terminal--dark").exists()).toBe(true);
+  });
+
+  it("creates and deletes the terminal session", async () => {
+    const wrapper = mount(MiosaTerminal, { props: { sandboxId: "sb-4", apiKey: "key_test" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(create).toHaveBeenCalledWith({ cols: undefined, rows: undefined });
+    wrapper.unmount();
+    expect(deleteSession).toHaveBeenCalledWith("term_1");
   });
 });
